@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Signals</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#1b2733;--mut:#66727f;--line:#d6dce2;--buy:#0e8f6b;--sell:#c23b3b;--wait:#8a6d1f;--acc:#2a5d9f}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e6ebf0;--mut:#91a0ae;--line:#2a3643;--buy:#2fc095;--sell:#ef6a6a;--wait:#d9b24c;--acc:#6aa3e8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.7 "IBM Plex Sans Arabic",Tahoma,sans-serif;padding:16px;max-width:1100px;margin-inline:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:20px;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:6px;margin-top:10px}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+input,select,button,textarea{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+button{background:var(--acc);color:#fff;border-color:var(--acc);cursor:pointer;font-weight:600}
+button.alt{background:transparent;color:var(--acc)}
+.tabs{display:flex;gap:8px;margin:12px 0 4px}
+.tabs button{flex:1;background:transparent;color:var(--acc)}
+.tabs button.on{background:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#msg,#oppmsg{margin:10px 0;color:var(--mut);min-height:22px;font-size:13px}
+.err{color:var(--sell)!important}
+.main{display:grid;grid-template-columns:310px 1fr;gap:12px;margin-top:6px}
+@media(max-width:800px){.main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:12px}
+.tag{font-size:12px;color:var(--mut);margin:0}
+.big{font-size:46px;font-weight:700;line-height:1.15;margin:0}
+.buy{color:var(--buy)}.sell{color:var(--sell)}.wait{color:var(--wait)}
+.meter{height:8px;background:var(--line);border-radius:4px;margin:8px 0 4px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:currentColor;transition:width .4s}
+ul{list-style:none;padding:0;margin:8px 0}
+li{padding:3px 0;border-bottom:1px solid var(--line);font-size:13px}
+li b{display:inline-block;min-width:2.2em}
+h2{font-size:14px;margin:14px 0 4px}
+canvas{width:100%;height:460px;display:block}
+#tip{font-size:12px;color:var(--mut);min-height:20px;direction:ltr;text-align:left}
+.small{font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0}
+.stats div{border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.stats span{display:block;font-size:12px;color:var(--mut)}
+.stats strong{font-size:18px}
+.note{font-size:12px;color:var(--mut);margin-top:10px}
+textarea{width:100%;min-height:70px;direction:ltr;text-align:left}
+.row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
+.row .s{font-weight:700;font-size:17px;direction:ltr;text-align:start}
+.row .r{font-size:12px;color:var(--mut);grid-column:1/-1}
+.row button{padding:4px 10px;font-size:13px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="top"><h1 data-t="title"></h1><button class="alt" id="lang">English</button></div>
+
+<div class="bar">
+  <label><span data-t="sym"></span><input id="sym" value="AAPL" size="10" dir="ltr"></label>
+  <label><span data-t="rng"></span><select id="rng"><option value="1mo" data-t="r1mo"></option><option value="3mo" data-t="r3mo"></option><option value="6mo" data-t="r6mo"></option><option value="1y" data-t="r1y"></option><option value="2y" selected data-t="r2y"></option><option value="5y" data-t="r5y"></option></select></label>
+  <label><span data-t="int"></span><select id="int"><option value="1d" selected data-t="i1d"></option><option value="1wk" data-t="i1wk"></option><option value="1h" data-t="i1h"></option><option value="15m" data-t="i15m"></option></select></label>
+  <label><span data-t="bp"></span><input id="bp" type="number" step="any" style="width:110px" dir="ltr"></label>
+  <label><span data-t="auto"></span><select id="auto"><option value="0" data-t="a0"></option><option value="1" data-t="a1"></option><option value="5" data-t="a5"></option><option value="15" data-t="a15"></option></select></label>
+  <label><span data-t="avk"></span><input id="avk" size="12" dir="ltr" placeholder="Alpha Vantage"></label>
+  <label><span data-t="cus"></span><input id="cus" size="34" dir="ltr" placeholder="https://stooq.com/q/d/l/?s={symbol}&i=d"></label>
+  <button id="go" data-t="go"></button>
+  <label><span data-t="csv"></span><input id="csv" type="file" accept=".csv,text/csv"></label>
+</div>
+<div id="msg"></div>
+
+<div class="tabs"><button id="tA" class="on" data-t="tabA"></button><button id="tO" data-t="tabO"></button></div>
+
+<section id="pA">
+<div class="main">
+  <div>
+    <div class="card">
+      <p class="tag" data-t="own"></p>
+      <p id="adv" class="big wait">...</p>
+      <div class="meter" id="am"><i></i></div>
+      <div id="advtxt" class="small"></div>
+      <div id="advrange" class="small" style="margin-top:8px"></div>
+      <div id="advpl" class="small" style="margin-top:8px"></div>
+      <div id="advrel" class="small" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <p class="tag" data-t="enter"></p>
+      <p id="verdict" class="big wait">...</p>
+      <div class="meter" id="mt"><i></i></div>
+      <div id="strength" class="small" style="color:var(--mut)"></div>
+      <h2 data-t="whyH"></h2><ul id="why"></ul>
+      <h2 data-t="lvH"></h2><div id="lv" class="small"></div>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <canvas id="cv"></canvas>
+      <div id="tip"></div>
+      <div style="font-size:12px;color:var(--mut)" data-t="leg"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0" data-t="btH"></h2>
+      <div class="stats" id="bt"></div>
+      <div id="btrel" class="small"></div>
+      <h2 data-t="trH"></h2><ul id="trades"></ul>
+      <div class="note" data-t="btNote"></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="pO" class="hide">
+  <div class="card">
+    <h2 style="margin-top:0" data-t="oppH"></h2>
+    <div class="small" style="color:var(--mut);margin-bottom:8px" data-t="oppHelp"></div>
+    <textarea id="wl"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:end">
+      <button id="scan" data-t="scan"></button>
+      <button id="wlr" class="alt" data-t="wlReset"></button>
+      <label><span data-t="csvm"></span><input id="csvs" type="file" accept=".csv,text/csv" multiple></label>
+    </div>
+  </div>
+  <div id="oppmsg"></div>
+  <div id="opplist"></div>
+  <div class="note" data-t="oppNote"></div>
+</section>
+
+<p class="note" data-t="foot"></p>
+
+<script>
+const $=id=>document.getElementById(id);
+const DEF='AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, 2222.SR, 1120.SR, NBK.KW';
+const T={
+ar:{title:'إشارات السوق: وقت الشراء ووقت البيع',sym:'الرمز',rng:'المدة',int:'الفريم',bp:'سعر شرائك (اختياري)',auto:'تحديث تلقائي',avk:'مفتاح Alpha Vantage (اختياري)',cus:'مصدر بيانات مخصص: رابط فيه {symbol} (اختياري)',go:'حلّل',csv:'أو ملف CSV',
+r1mo:'شهر',r3mo:'3 أشهر',r6mo:'6 أشهر',r1y:'سنة',r2y:'سنتان',r5y:'5 سنوات',i1d:'يومي',i1wk:'أسبوعي',i1h:'ساعة',i15m:'15 دقيقة',a0:'متوقف',a1:'كل دقيقة',a5:'كل 5 دقائق',a15:'كل 15 دقيقة',
+tabA:'التحليل',tabO:'الفرص القادمة',own:'إذا كان عندك السهم',enter:'إذا تفكر تدخل',whyH:'أسباب الإشارة',lvH:'مستويات آخر 30 شمعة',
+leg:'الخط الأساسي: السعر · أزرق: متوسط 20 · أصفر: متوسط 50 · المنطقة الزرقاء: بولينجر · ▲ شراء · ▼ بيع · اللوحة السفلية: RSI',
+btH:'الاختبار الرجعي: لو طبقنا الإشارات على هذا السهم في الماضي',trH:'آخر الصفقات',
+btNote:'الشراء والبيع يُحسبان على إغلاق الشمعة التالية للإشارة. لا يشمل العمولات ولا الانزلاق السعري. الماضي لا يضمن المستقبل.',
+foot:'النصائح مبنية على مؤشرات فنية (المتوسطات، RSI، MACD، بولينجر) وعلى تذبذب السعر، وهي احتمالات وليست توقعاً مضموناً ولا نصيحة مالية. رموز Yahoo: أمريكي AAPL · سعودي 2222.SR · كويتي NBK.KW · مؤشر ^GSPC · ذهب GC=F.',
+buy:'شراء',sell:'بيع',wait:'انتظار',hold:'ابقَ',flat:'مستقر',holdC:'ابقَ بحذر',sellC:'خفّف أو راقب',
+txHold:'المؤشرات تميل للارتفاع. الاحتفاظ بالسهم هو الأرجح حالياً.',txSell:'المؤشرات تميل للنزول. يُفضّل البيع أو تقليل الكمية وحماية ما تحقق.',
+txFlat:'حركة السعر ضيقة والاتجاه شبه ثابت. لا يوجد دافع واضح للارتفاع أو النزول، فالأنسب الانتظار دون استعجال.',
+txHoldC:'ميل خفيف للصعود لكن الإشارة ضعيفة. راقب كل يوم ولا تضف كمية جديدة.',txSellC:'ميل خفيف للهبوط لكن الإشارة ضعيفة. فكّر في تقليل جزء من الكمية إن كنت لا تتحمل المخاطرة.',
+conf:c=>`درجة الثقة: ${c}`,cH:'عالية',cM:'متوسطة',cL:'منخفضة',
+rangeT:(a,b)=>`النطاق المعتاد للشموع العشر القادمة (حوالي 68% احتمال): <b>${a}</b> إلى <b>${b}</b>. هذا قياس للتذبذب وليس تنبؤاً بالاتجاه.`,
+plT:(p,s,u,c)=>`ربحك/خسارتك الحالية: <b class="${u?'buy':'sell'}">${p}</b> · وقف خسارة مقترح: أسفل <b>${s}</b>${c?' (السعر تحته حالياً)':''}`,plN:'أدخل سعر شرائك فوق لتحسب ربحك وتشوف مستوى وقف الخسارة.',
+relOn:(l,c)=>`موثوقية الأداة على هذا السهم: <b class="${c}">${l}</b>`,
+rel_few:'عينة صغيرة',rel_good:'جيدة',rel_mid:'متوسطة',rel_weak:'ضعيفة',
+relL_few:'عينة صغيرة (أقل من 4 صفقات)، لا تعتمد على نتيجتها',relL_good:'جيدة تاريخياً على هذا السهم: ربحت أكثر من الشراء والاحتفاظ',relL_mid:'متوسطة: ربحت لكن لم تتفوق بوضوح على الشراء والاحتفاظ',relL_weak:'ضعيفة تاريخياً على هذا السهم: خذ إشاراتها بحذر شديد',
+btRel:(l,c)=>`موثوقية الأداة: <b class="${c}">${l}</b>`,
+sCnt:'عدد الصفقات',sWin:'نسبة الرابحة',sAw:'متوسط الربح',sAl:'متوسط الخسارة',sStr:'عائد الأداة',sBh:'الشراء والاحتفاظ',sIn:'الوقت داخل السهم',noTr:'لا توجد صفقات مكتملة في هذه الفترة',openT:'(مفتوحة)',
+strT:(nm,p,s,sc)=>`${nm} · آخر سعر ${p} · قوة الإشارة ${s}% (النقاط ${sc})`,
+sup:'دعم تقريبي',res:'مقاومة تقريبية',
+up50:'السعر فوق متوسط 50 (اتجاه صاعد)',dn50:'السعر تحت متوسط 50 (اتجاه هابط)',x20u:'متوسط 20 فوق متوسط 50',x20d:'متوسط 20 تحت متوسط 50',
+rsiL:r=>`RSI ${r}: تشبع بيعي (فرصة ارتداد)`,rsiH:r=>`RSI ${r}: تشبع شرائي (احتمال تصحيح)`,rsiN:r=>`RSI ${r}: منطقة محايدة`,
+macP:'MACD إيجابي',macN:'MACD سلبي',mxU:'تقاطع MACD صعودي حديث',mxD:'تقاطع MACD هبوطي حديث',bbL:'السعر لمس الحد السفلي لبولينجر',bbH:'السعر لمس الحد العلوي لبولينجر',
+load:'جاري التحميل...',upd:'آخر تحديث: ',csvOk:'تم تحليل الملف',few:'البيانات قليلة، نحتاج 60 شمعة على الأقل.',badSym:'الرمز غير صحيح أو الفريم لا يناسب المدة المختارة.',csvCols:'الملف لازم يحتوي عمودي Date و Close.',
+srcFail:e=>`فشل جلب البيانات من كل المصادر: ${e}`,netHint:' (يبدو أن الاتصال بالإنترنت محجوب داخل هذه الشاشة. افتح الملف في متصفح سفاري مباشرة أو ارفع ملف CSV)',
+oppH:'أسهم يُتوقع صعودها: تابعها أو اشترِها',oppHelp:'اكتب رموز الأسهم مفصولة بفواصل ثم اضغط فحص. الترتيب حسب قوة الإشارة الفنية.',scan:'افحص القائمة',wlReset:'القائمة الافتراضية',csvm:'أو ارفع عدة ملفات CSV (اسم الملف = رمز السهم)',
+prog:(a,b)=>`جاري الفحص ${a}/${b}`,none:'لا توجد أسهم بإشارة صعود كافية الآن في هذه القائمة.',rBuy:'تابع واشترِ',rWatch:'تابع فقط',ob:'RSI مرتفع: الأفضل انتظار تراجع قبل الشراء',
+failed:l=>`تعذر تحميل: ${l}`,done:(a,b)=>`تم فحص ${a} سهم، منها ${b} بإشارة صعود.`,openA:'افتح التحليل',chg:'تغير 20 شمعة',scr:'قوة الإشارة',
+oppNote:'الترتيب احتمالي مبني على مؤشرات فنية وليس ضماناً لارتفاع السهم. راجع تبويب التحليل والاختبار الرجعي قبل أي قرار.'},
+en:{title:'Market Signals: When to Buy and Sell',sym:'Symbol',rng:'Range',int:'Timeframe',bp:'Your buy price (optional)',auto:'Auto refresh',avk:'Alpha Vantage key (optional)',cus:'Custom data source: URL containing {symbol} (optional)',go:'Analyze',csv:'Or CSV file',
+r1mo:'1 month',r3mo:'3 months',r6mo:'6 months',r1y:'1 year',r2y:'2 years',r5y:'5 years',i1d:'Daily',i1wk:'Weekly',i1h:'Hourly',i15m:'15 min',a0:'Off',a1:'Every minute',a5:'Every 5 min',a15:'Every 15 min',
+tabA:'Analysis',tabO:'Upcoming opportunities',own:'If you own the stock',enter:'If you are thinking of buying',whyH:'Signal reasons',lvH:'Last 30 bars levels',
+leg:'Black: price · Blue: SMA 20 · Yellow: SMA 50 · Blue area: Bollinger · ▲ buy · ▼ sell · Lower panel: RSI',
+btH:'Backtest: the same signals applied to this stock in the past',trH:'Latest trades',
+btNote:'Entries and exits use the close of the bar after the signal. Fees and slippage are not included. Past results do not guarantee future results.',
+foot:'Advice is based on technical indicators (moving averages, RSI, MACD, Bollinger) and price volatility. These are probabilities, not guaranteed forecasts or financial advice. Yahoo symbols: US AAPL · Saudi 2222.SR · Kuwait NBK.KW · index ^GSPC · gold GC=F.',
+buy:'Buy',sell:'Sell',wait:'Wait',hold:'Hold',flat:'Stable',holdC:'Hold, carefully',sellC:'Trim or watch',
+txHold:'Indicators lean upward. Holding the stock is the more likely better choice now.',txSell:'Indicators lean downward. Consider selling or reducing your position to protect gains.',
+txFlat:'Price movement is narrow and the trend is nearly flat. No clear push up or down, so waiting without rushing fits best.',
+txHoldC:'A slight upward lean, but the signal is weak. Watch it daily and avoid adding more.',txSellC:'A slight downward lean, but the signal is weak. Consider trimming part of the position if you are risk averse.',
+conf:c=>`Confidence: ${c}`,cH:'High',cM:'Medium',cL:'Low',
+rangeT:(a,b)=>`Typical range for the next 10 bars (about 68% probability): <b>${a}</b> to <b>${b}</b>. This measures volatility, not direction.`,
+plT:(p,s,u,c)=>`Your current profit/loss: <b class="${u?'buy':'sell'}">${p}</b> · Suggested stop below <b>${s}</b>${c?' (price is currently below it)':''}`,plN:'Enter your buy price above to see your profit/loss and a stop level.',
+relOn:(l,c)=>`Tool reliability on this stock: <b class="${c}">${l}</b>`,
+rel_few:'Small sample',rel_good:'Good',rel_mid:'Medium',rel_weak:'Weak',
+relL_few:'Small sample (fewer than 4 trades), do not rely on it',relL_good:'Good historically on this stock: beat buy-and-hold',relL_mid:'Medium: profitable but did not clearly beat buy-and-hold',relL_weak:'Weak historically on this stock: treat its signals with great caution',
+btRel:(l,c)=>`Tool reliability: <b class="${c}">${l}</b>`,
+sCnt:'Trades',sWin:'Win rate',sAw:'Avg win',sAl:'Avg loss',sStr:'Tool return',sBh:'Buy and hold',sIn:'Time invested',noTr:'No completed trades in this period',openT:'(open)',
+strT:(nm,p,s,sc)=>`${nm} · last price ${p} · signal strength ${s}% (score ${sc})`,
+sup:'Approx. support',res:'Approx. resistance',
+up50:'Price above SMA 50 (uptrend)',dn50:'Price below SMA 50 (downtrend)',x20u:'SMA 20 above SMA 50',x20d:'SMA 20 below SMA 50',
+rsiL:r=>`RSI ${r}: oversold (rebound chance)`,rsiH:r=>`RSI ${r}: overbought (pullback risk)`,rsiN:r=>`RSI ${r}: neutral zone`,
+macP:'MACD positive',macN:'MACD negative',mxU:'Recent bullish MACD cross',mxD:'Recent bearish MACD cross',bbL:'Price touched lower Bollinger band',bbH:'Price touched upper Bollinger band',
+load:'Loading...',upd:'Last update: ',csvOk:'File analyzed',few:'Not enough data, at least 60 bars are needed.',badSym:'Invalid symbol, or the timeframe does not fit the range.',csvCols:'The file needs Date and Close columns.',
+srcFail:e=>`Could not fetch data from any source: ${e}`,netHint:' (Internet access looks blocked inside this view. Open the file directly in Safari or upload a CSV file)',
+oppH:'Stocks expected to rise: follow or buy',oppHelp:'Enter stock symbols separated by commas, then tap Scan. Ranked by technical signal strength.',scan:'Scan list',wlReset:'Default list',csvm:'Or upload several CSV files (file name = symbol)',
+prog:(a,b)=>`Scanning ${a}/${b}`,none:'No stocks in this list have a strong enough rising signal right now.',rBuy:'Follow and buy',rWatch:'Follow only',ob:'RSI is high: better wait for a pullback before buying',
+failed:l=>`Could not load: ${l}`,done:(a,b)=>`Scanned ${a} stocks, ${b} with a rising signal.`,openA:'Open analysis',chg:'20-bar change',scr:'Signal strength',
+oppNote:'Ranking is probabilistic and based on technical indicators. It does not guarantee a stock will rise. Check the Analysis tab and backtest before any decision.'}};
+let LANG='ar',ST=null,DATA={},OPP=[],FAIL=[],timer=null,last={};
+const t=(k,...a)=>{const v=T[LANG][k];return typeof v==='function'?v(...a):(v==null?k:v)};
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+
+/* ---------- data ---------- */
+function parseYahoo(j){
+  if(!j.chart||!j.chart.result)throw new Error(t('badSym'));
+  const x=j.chart.result[0],q=x.indicators.quote[0],o={t:[],c:[],h:[],l:[]};
+  x.timestamp.forEach((s,i)=>{if(q.close[i]!=null){o.t.push(s*1000);o.c.push(q.close[i]);o.h.push(q.high[i]??q.close[i]);o.l.push(q.low[i]??q.close[i])}});
+  o.name=x.meta.symbol+(x.meta.currency?' ('+x.meta.currency+')':'');return o;
+}
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function loadData(sym,range=$('rng').value,int=$('int').value){
+  const u=`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=${int}`,errs=[];
+  const srcs=[['Yahoo',()=>getJSON(u).then(parseYahoo)],
+    ['Proxy 1',()=>getJSON('https://api.allorigins.win/raw?url='+encodeURIComponent(u)).then(parseYahoo)],
+    ['Proxy 2',()=>getJSON('https://corsproxy.io/?'+encodeURIComponent(u)).then(parseYahoo)]];
+  const cu=$('cus').value.trim();
+  if(cu){const cur=cu.replace(/\{symbol\}/gi,encodeURIComponent(sym)),tx=x=>fetch(x).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(parseAny);
+    srcs.splice(0,0,['Custom',()=>tx(cur)],['Custom + proxy 1',()=>tx('https://api.allorigins.win/raw?url='+encodeURIComponent(cur))],['Custom + proxy 2',()=>tx('https://corsproxy.io/?'+encodeURIComponent(cur))]);}
+  const key=$('avk').value.trim();
+  if(key&&int==='1d')srcs.push(['Alpha Vantage',async()=>{
+    const j=await getJSON(`https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(sym)}&apikey=${key}`),s=j['Time Series (Daily)'];
+    if(!s)throw new Error(j.Note||j.Information||'no data');
+    const k=Object.keys(s).sort(),o={t:[],c:[],h:[],l:[],name:sym};
+    k.forEach(d=>{o.t.push(new Date(d).getTime());o.c.push(+s[d]['4. close']);o.h.push(+s[d]['2. high']);o.l.push(+s[d]['3. low'])});return o}]);
+  for(const [n,f] of srcs){try{const d=await f();if(d.c.length){d.name=d.name||sym;return d}errs.push(n+': empty')}catch(e){errs.push(n+': '+(e.message||e))}}
+  const blocked=errs.every(e=>/Load failed|Failed to fetch|NetworkError/i.test(e));
+  throw new Error(t('srcFail',errs.join(' | '))+(blocked?t('netHint'):''));
+}
+function parseCSV(txt){
+  const split=s=>s.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.replace(/"/g,'').trim());
+  const rows=txt.trim().split(/\r?\n/).map(split),h=rows[0].map(v=>v.toLowerCase());
+  const ci=h.findIndex(v=>v==='close'||v==='price'||v==='adj close'||v==='الإغلاق'),di=h.findIndex(v=>v.includes('date')||v.includes('تاريخ'));
+  if(ci<0||di<0)throw new Error(t('csvCols'));
+  const num=v=>parseFloat(String(v).replace(/,/g,'')),hi=h.indexOf('high'),lo=h.indexOf('low');
+  const a=rows.slice(1).map(r=>({t:new Date(r[di]).getTime(),c:num(r[ci]),h:hi>=0?num(r[hi]):num(r[ci]),l:lo>=0?num(r[lo]):num(r[ci])})).filter(v=>v.t&&!isNaN(v.c)).sort((x,y)=>x.t-y.t);
+  return {t:a.map(v=>v.t),c:a.map(v=>v.c),h:a.map(v=>v.h),l:a.map(v=>v.l)};
+}
+
+function parseAny(txt){
+  let j=null;try{j=JSON.parse(txt)}catch(e){}
+  if(!j)return parseCSV(txt);
+  if(j.chart)return parseYahoo(j);
+  const ts=j['Time Series (Daily)'];
+  if(ts){const k=Object.keys(ts).sort(),o={t:[],c:[],h:[],l:[]};k.forEach(d=>{o.t.push(new Date(d).getTime());o.c.push(+ts[d]['4. close']);o.h.push(+ts[d]['2. high']);o.l.push(+ts[d]['3. low'])});return o}
+  const arr=Array.isArray(j)?j:Object.values(j).find(Array.isArray);
+  if(!arr||!arr.length||typeof arr[0]!=='object')throw new Error('unknown format');
+  const key=(r,ns)=>ns.find(n=>n in r),r0=arr[0];
+  const kt=key(r0,['date','Date','time','t','timestamp','datetime']),kc=key(r0,['close','Close','c','price','last']),kh=key(r0,['high','High','h']),kl=key(r0,['low','Low','l']);
+  if(!kt||!kc)throw new Error('unknown format');
+  const a=arr.map(r=>{let tm=r[kt];tm=typeof tm==='number'?(tm<1e12?tm*1000:tm):new Date(tm).getTime();const c=+r[kc];return {t:tm,c,h:kh&&r[kh]!=null?+r[kh]:c,l:kl&&r[kl]!=null?+r[kl]:c}}).filter(v=>v.t&&!isNaN(v.c)).sort((x,y)=>x.t-y.t);
+  return {t:a.map(v=>v.t),c:a.map(v=>v.c),h:a.map(v=>v.h),l:a.map(v=>v.l)};
+}
+
+/* ---------- indicators ---------- */
+const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((s,v)=>s+v,0)/n);
+function ema(a,n){const k=2/(n+1),e=[a[0]];for(let i=1;i<a.length;i++)e.push(a[i]*k+e[i-1]*(1-k));return e}
+function rsi(a,n=14){
+  const r=a.map(()=>null);if(a.length<=n)return r;
+  let g=0,l=0;for(let i=1;i<=n;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}
+  g/=n;l/=n;r[n]=100-100/(1+g/(l||1e-9));
+  for(let i=n+1;i<a.length;i++){const d=a[i]-a[i-1];g=(g*(n-1)+(d>0?d:0))/n;l=(l*(n-1)+(d<0?-d:0))/n;r[i]=100-100/(1+g/(l||1e-9))}
+  return r;
+}
+function compute(d){
+  const c=d.c;d.s20=sma(c,20);d.s50=sma(c,50);d.rsi=rsi(c);
+  const e12=ema(c,12),e26=ema(c,26);d.macd=e12.map((v,i)=>v-e26[i]);d.sig=ema(d.macd,9);d.hist=d.macd.map((v,i)=>v-d.sig[i]);
+  d.bu=[];d.bl=[];c.forEach((_,i)=>{if(i<19){d.bu.push(null);d.bl.push(null);return}
+    const w=c.slice(i-19,i+1),m=d.s20[i],sd=Math.sqrt(w.reduce((s,v)=>s+(v-m)**2,0)/20);d.bu.push(m+2*sd);d.bl.push(m-2*sd)});
+}
+function evalAt(d,i){
+  const c=d.c[i],R=[];let s=0;const add=(v,k,p)=>{s+=v;R.push([v,k,p])};
+  c>d.s50[i]?add(1,'up50'):add(-1,'dn50');
+  d.s20[i]>d.s50[i]?add(1,'x20u'):add(-1,'x20d');
+  const r=d.rsi[i],rr=r.toFixed(0);
+  if(r<30)add(2,'rsiL',rr);else if(r>70)add(-2,'rsiH',rr);else R.push([0,'rsiN',rr]);
+  d.hist[i]>0?add(1,'macP'):add(-1,'macN');
+  if(d.hist[i-1]<=0&&d.hist[i]>0)add(1,'mxU');
+  if(d.hist[i-1]>=0&&d.hist[i]<0)add(-1,'mxD');
+  if(c<=d.bl[i])add(1.5,'bbL');else if(c>=d.bu[i])add(-1.5,'bbH');
+  return {s,R};
+}
+const vd=s=>s>=3?'buy':s<=-3?'sell':'wait';
+const pc=v=>(v>0?'+':'')+(v*100).toFixed(1)+'%';
+
+function backtest(d,sg){
+  const n=d.c.length,tr=[];let pos=null;
+  sg.forEach(g=>{const j=g.i+1;if(j>=n)return;
+    if(g.type==='buy'&&!pos)pos={a:j,p:d.c[j]};
+    else if(g.type==='sell'&&pos){tr.push({a:pos.a,b:j,r:d.c[j]/pos.p-1});pos=null}});
+  if(pos)tr.push({a:pos.a,b:n-1,r:d.c[n-1]/pos.p-1,open:true});
+  const w=tr.filter(x=>x.r>0),l=tr.filter(x=>x.r<=0),avg=a=>a.length?a.reduce((s,x)=>s+x.r,0)/a.length:0;
+  const strat=tr.reduce((s,x)=>s*(1+x.r),1)-1,bh=d.c[n-1]/d.c[50]-1,win=tr.length?w.length/tr.length:0;
+  let rel,cls;
+  if(tr.length<4){rel='few';cls='wait'}
+  else if(win>=.55&&strat>bh){rel='good';cls='buy'}
+  else if(win>=.5&&strat>0){rel='mid';cls='wait'}
+  else{rel='weak';cls='sell'}
+  return {tr,win,avgW:avg(w),avgL:avg(l),strat,bh,inm:tr.reduce((s,x)=>s+(x.b-x.a),0)/(n-50),rel,cls,cnt:tr.length};
+}
+function outlook(d,L){
+  const n=d.c.length,i=n-1,c=d.c,rets=[];
+  for(let k=n-30;k<n;k++)rets.push(c[k]/c[k-1]-1);
+  const mu=rets.reduce((s,v)=>s+v,0)/rets.length,sig=Math.sqrt(rets.reduce((s,v)=>s+(v-mu)**2,0)/rets.length);
+  const bw=d.bu.map((u,k)=>u==null?null:(u-d.bl[k])/d.s20[k]).filter(v=>v!=null),cur=(d.bu[i]-d.bl[i])/d.s20[i],pct=bw.filter(v=>v<=cur).length/bw.length;
+  const slope=d.s20[i]/d.s20[i-10]-1,thr=sig*Math.sqrt(10)*.5,stable=pct<.4&&Math.abs(slope)<thr&&Math.abs(L.s)<3;
+  let k,w,x,conf,wd;
+  if(stable){k='wait';w='flat';x='txFlat';conf=pct<.2?'cH':'cM';wd=(1-pct)*100}
+  else if(L.s>=2){k='buy';w='hold';x='txHold';conf=L.s>=4?'cH':'cM';wd=L.s/6*100}
+  else if(L.s<=-2){k='sell';w='sell';x='txSell';conf=L.s<=-4?'cH':'cM';wd=-L.s/6*100}
+  else if(L.s>0){k='buy';w='holdC';x='txHoldC';conf='cL';wd=L.s/6*100}
+  else{k='sell';w='sellC';x='txSellC';conf='cL';wd=-L.s/6*100}
+  return {k,w,x,conf,wd:Math.min(100,wd),lo:c[i]*(1-sig*Math.sqrt(10)),hi:c[i]*(1+sig*Math.sqrt(10)),sup:Math.min(...d.l.slice(-30))};
+}
+function analyzeData(d){
+  const n=d.c.length;if(n<60)throw new Error(t('few'));
+  compute(d);const sg=[];let prev='wait';
+  for(let i=50;i<n;i++){const v=vd(evalAt(d,i).s);if(v!==prev&&v!=='wait')sg.push({i,type:v});prev=v}
+  const L=evalAt(d,n-1);return {d,sg,L,B:backtest(d,sg),O:outlook(d,L)};
+}
+
+/* ---------- render analysis ---------- */
+function fmt(tm){const d=new Date(tm),i=$('int').value;return d.toLocaleDateString('en-GB')+(i==='1h'||i==='15m'?' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'')}
+function render(){
+  if(!ST)return;const {d,sg,L,B,O}=ST,n=d.c.length,v=vd(L.s),c=d.c[n-1];
+  $('verdict').textContent=t(v);$('verdict').className='big '+v;$('mt').style.color=`var(--${v})`;
+  const sp=Math.min(100,Math.abs(L.s)/6*100);$('mt').firstElementChild.style.width=sp+'%';
+  $('strength').textContent=t('strT',d.name||'',c.toFixed(2),Math.round(sp),L.s.toFixed(1));
+  $('why').innerHTML=L.R.map(([x,k,p])=>`<li><b class="${x>0?'buy':x<0?'sell':'wait'}">${x>0?'+':''}${x}</b>${t(k,p)}</li>`).join('');
+  $('lv').innerHTML=`${t('sup')}: <b>${Math.min(...d.l.slice(-30)).toFixed(2)}</b> · ${t('res')}: <b>${Math.max(...d.h.slice(-30)).toFixed(2)}</b>`;
+  $('adv').textContent=t(O.w);$('adv').className='big '+O.k;$('am').style.color=`var(--${O.k})`;$('am').firstElementChild.style.width=O.wd+'%';
+  $('advtxt').innerHTML=`${t(O.x)}<br><span style="color:var(--mut)">${t('conf',t(O.conf))}</span>`;
+  $('advrange').innerHTML=t('rangeT',O.lo.toFixed(2),O.hi.toFixed(2));
+  const bp=parseFloat($('bp').value);
+  $('advpl').innerHTML=bp>0?t('plT',pc(c/bp-1),O.sup.toFixed(2),c>=bp,c<O.sup):t('plN');
+  $('advrel').innerHTML=t('relOn',t('rel_'+B.rel),B.cls);
+  const cell=(k,x,cl)=>`<div><span>${t(k)}</span><strong class="${cl||''}">${x}</strong></div>`;
+  $('bt').innerHTML=cell('sCnt',B.cnt)+cell('sWin',B.cnt?(B.win*100).toFixed(0)+'%':'-')+cell('sAw',B.cnt?pc(B.avgW):'-','buy')+cell('sAl',B.cnt?pc(B.avgL):'-','sell')+
+    cell('sStr',B.cnt?pc(B.strat):'-',B.strat>0?'buy':'sell')+cell('sBh',pc(B.bh),B.bh>0?'buy':'sell')+cell('sIn',(B.inm*100).toFixed(0)+'%');
+  $('btrel').innerHTML=t('btRel',t('relL_'+B.rel),B.cls);
+  $('trades').innerHTML=B.tr.slice(-6).reverse().map(x=>`<li><b class="${x.r>0?'buy':'sell'}">${pc(x.r)}</b>${fmt(d.t[x.a])} ← ${fmt(d.t[x.b])}${x.open?' '+t('openT'):''}</li>`).join('')||`<li>${t('noTr')}</li>`;
+  draw();
+}
+function show(d){
+  ST=analyzeData(d);const v=vd(ST.L.s),k=d.name||'x';
+  if(last[k]&&last[k]!==v&&$('auto').value!=='0'&&window.Notification&&Notification.permission==='granted')new Notification(t(v),{body:k+' '+d.c[d.c.length-1].toFixed(2)});
+  last[k]=v;render();
+}
+
+/* ---------- chart ---------- */
+function draw(){
+  if(!ST)return;const {d,sg}=ST,cv=$('cv'),W=cv.clientWidth,H=cv.clientHeight,dp=devicePixelRatio||1;
+  if(!W)return;cv.width=W*dp;cv.height=H*dp;
+  const g=cv.getContext('2d');g.scale(dp,dp);g.direction='ltr';g.textAlign='left';g.font='11px sans-serif';
+  const cs=getComputedStyle(document.documentElement),C=k=>cs.getPropertyValue(k).trim();
+  const n=d.c.length,pad=6,rw=50,pw=W-rw,top=8,ph=H*.66,ry=ph+24,rh=H-ry-18,x=i=>pad+i*(pw-2*pad)/(n-1);
+  const vals=d.c.concat(d.bu.filter(v=>v),d.bl.filter(v=>v)),mx=Math.max(...vals),mn=Math.min(...vals),y=v=>top+(mx-v)/(mx-mn)*(ph-top);
+  g.strokeStyle=C('--line');g.fillStyle=C('--mut');
+  for(let k=0;k<=4;k++){const v=mn+(mx-mn)*k/4;g.beginPath();g.moveTo(0,y(v));g.lineTo(pw,y(v));g.stroke();g.fillText(v.toFixed(2),pw+4,y(v)+4)}
+  g.globalAlpha=.12;g.fillStyle=C('--acc');g.beginPath();let st=false;
+  for(let i=0;i<n;i++)if(d.bu[i]!=null){st?g.lineTo(x(i),y(d.bu[i])):g.moveTo(x(i),y(d.bu[i]));st=true}
+  for(let i=n-1;i>=0;i--)if(d.bl[i]!=null)g.lineTo(x(i),y(d.bl[i]));g.fill();g.globalAlpha=1;
+  const line=(a,col,w,f)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();let s=false;a.forEach((v,i)=>{if(v==null)return;s?g.lineTo(x(i),f(v)):g.moveTo(x(i),f(v));s=true});g.stroke()};
+  line(d.s50,C('--wait'),1.3,y);line(d.s20,C('--acc'),1.3,y);line(d.c,C('--ink'),1.8,y);
+  sg.forEach(s=>{const b=s.type==='buy',px=x(s.i),py=b?y(d.l[s.i])+12:y(d.h[s.i])-12;g.fillStyle=C(b?'--buy':'--sell');g.beginPath();
+    if(b){g.moveTo(px,py-8);g.lineTo(px-6,py+3);g.lineTo(px+6,py+3)}else{g.moveTo(px,py+8);g.lineTo(px-6,py-3);g.lineTo(px+6,py-3)}g.fill()});
+  const ry2=v=>ry+(100-v)/100*rh;g.lineWidth=1;g.strokeStyle=C('--line');g.fillStyle=C('--mut');
+  [30,50,70].forEach(v=>{g.beginPath();g.moveTo(0,ry2(v));g.lineTo(pw,ry2(v));g.stroke();g.fillText(v,pw+4,ry2(v)+4)});
+  g.fillText('RSI',pw+4,ry+2);line(d.rsi,C('--acc'),1.4,ry2);
+  g.fillStyle=C('--mut');[0,.5,1].forEach(f=>{const i=Math.round((n-1)*f);g.fillText(fmt(d.t[i]).split(' ')[0],Math.min(x(i),pw-60),H-3)});
+  cv.onmousemove=cv.ontouchmove=e=>{const p=e.touches?e.touches[0]:e,r=cv.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((p.clientX-r.left-pad)/(pw-2*pad)*(n-1))));
+    $('tip').textContent=`${fmt(d.t[i])}  |  ${d.c[i].toFixed(2)}  |  RSI ${d.rsi[i]!=null?d.rsi[i].toFixed(0):'-'}`};
+}
+addEventListener('resize',draw);
+
+/* ---------- opportunities ---------- */
+function addOpp(sym,d){
+  if(d.c.length<60){FAIL.push(sym);return}
+  const a=analyzeData(d),n=d.c.length;DATA[sym]=d;
+  OPP=OPP.filter(o=>o.sym!==sym);
+  OPP.push({sym,price:d.c[n-1],s:a.L.s,rsi:d.rsi[n-1],ch:d.c[n-1]/d.c[n-21]-1,rel:a.B.rel,cls:a.B.cls,R:a.L.R.filter(r=>r[0]>0).slice(0,2)});
+}
+function renderOpp(){
+  const up=OPP.filter(o=>o.s>=2).sort((a,b)=>b.s-a.s);
+  $('opplist').innerHTML=up.map(o=>{const buy=o.s>=3&&o.rel!=='weak';
+    return `<div class="row"><div><span class="s">${o.sym}</span> <span class="small">${o.price.toFixed(2)}</span></div>
+    <div><b class="${buy?'buy':'wait'}">${t(buy?'rBuy':'rWatch')}</b></div>
+    <div class="r">${t('scr')}: ${Math.min(100,Math.round(o.s/6*100))}% · RSI ${o.rsi.toFixed(0)} · ${t('chg')}: ${pc(o.ch)} · ${t('relOn',t('rel_'+o.rel),o.cls)}${o.rsi>70?'<br><span class="sell">'+t('ob')+'</span>':''}</div>
+    <div class="r">${o.R.map(r=>t(r[1],r[2])).join(' · ')}</div>
+    <button data-open="${o.sym}">${t('openA')}</button></div>`}).join('')||(OPP.length?`<div class="card small">${t('none')}</div>`:'');
+  if(OPP.length)$('oppmsg').textContent=t('done',OPP.length,up.length)+(FAIL.length?' '+t('failed',FAIL.join(', ')):'');
+  $('oppmsg').className=FAIL.length&&!OPP.length?'err':'';
+}
+async function scan(){
+  const list=[...new Set($('wl').value.split(/[\s,،]+/).filter(Boolean))].slice(0,40);store('ms_wl',$('wl').value);
+  OPP=[];FAIL=[];let done=0,lastErr='';const q=[...list];
+  await Promise.all([0,1,2].map(async()=>{while(q.length){const s=q.shift();
+    try{addOpp(s,await loadData(s))}catch(e){FAIL.push(s);lastErr=e.message}
+    $('oppmsg').textContent=t('prog',++done,list.length)}}));
+  renderOpp();if(!OPP.length&&lastErr){$('oppmsg').textContent=lastErr;$('oppmsg').className='err'}
+}
+$('opplist').onclick=e=>{const s=e.target.dataset&&e.target.dataset.open;if(!s)return;$('sym').value=s;tab('A');const d=DATA[s];d.name=s;show(d)};
+
+/* ---------- ui ---------- */
+function tab(x){$('pA').classList.toggle('hide',x!=='A');$('pO').classList.toggle('hide',x!=='O');$('tA').classList.toggle('on',x==='A');$('tO').classList.toggle('on',x==='O');if(x==='A')draw()}
+$('tA').onclick=()=>tab('A');$('tO').onclick=()=>tab('O');
+function setLang(l){
+  LANG=l;document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  $('lang').textContent=l==='ar'?'English':'العربية';document.title=t('title');store('ms_lang',l);render();renderOpp();
+}
+$('lang').onclick=()=>setLang(LANG==='ar'?'en':'ar');
+function msg(x,e){$('msg').textContent=x;$('msg').className=e?'err':''}
+async function run(){
+  msg(t('load'));store('ms_av',$('avk').value);
+  try{const d=await loadData($('sym').value.trim());show(d);msg(t('upd')+new Date().toLocaleTimeString('en-GB'))}
+  catch(e){msg(e.message,true)}
+}
+$('go').onclick=run;$('sym').onkeydown=e=>{if(e.key==='Enter')run()};
+$('bp').oninput=render;
+$('csv').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=parseCSV(await f.text());d.name=f.name.replace(/\.csv$/i,'');show(d);msg(t('csvOk'))}catch(x){msg(x.message,true)}};
+$('csvs').onchange=async e=>{OPP=[];FAIL=[];for(const f of e.target.files){const s=f.name.replace(/\.csv$/i,'');try{const d=parseCSV(await f.text());d.name=s;addOpp(s,d)}catch(x){FAIL.push(s)}}renderOpp()};
+$('scan').onclick=scan;$('wlr').onclick=()=>{$('wl').value=DEF};
+$('auto').onchange=()=>{clearInterval(timer);const m=+$('auto').value;
+  if(m){if(window.Notification&&Notification.permission==='default')Notification.requestPermission();timer=setInterval(run,m*60000)}};
+$('wl').value=store('ms_wl')||DEF;$('avk').value=store('ms_av')||'';$('cus').value=store('ms_cus')||'';$('cus').oninput=()=>store('ms_cus',$('cus').value);
+setLang(store('ms_lang')==='en'?'en':'ar');
+run();
+</script>
+</body>
+</html>
